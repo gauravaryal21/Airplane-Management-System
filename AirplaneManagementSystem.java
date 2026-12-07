@@ -165,3 +165,16 @@ private static void cancelBooking() {
     private static void println(String s) { System.out.println(s); }
     private static void print(String s) { System.out.print(s); }
 }
+class FlightRepository {
+    private final Map<String, Flight> flights = new LinkedHashMap<>();
+
+    public void seed() {
+        flights.clear();
+        flights.put("AI101", Flight.sample("AI101", "Air India", "DEL", "BLR", LocalDateTime.now().plusDays(1).withHour(9).withMinute(25), new BigDecimal("6500")));
+        flights.put("6E202", Flight.sample("6E202", "IndiGo", "BOM", "DEL", LocalDateTime.now().plusDays(2).withHour(14).withMinute(10), new BigDecimal("4200")));
+        flights.put("UK303", Flight.sample("UK303", "Vistara", "BLR", "GOI", LocalDateTime.now().plusDays(3).withHour(7).withMinute(45), new BigDecimal("3800")));
+    }
+
+    public List<Flight> findAll() { return new ArrayList<>(flights.values()); }
+    public Flight findById(String id) { return flights.get(id); }
+}
