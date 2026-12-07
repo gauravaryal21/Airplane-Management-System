@@ -51,3 +51,25 @@ private static void listFlights() {
         f.printSeatMap();
         println("");
     }
+ private static void createBooking() {
+        print("Passenger Name: ");
+        String name = SC.nextLine().trim();
+        print("Passenger Email: ");
+        String email = SC.nextLine().trim();
+        Passenger p = new Passenger(name, email);
+
+        print("Flight ID: ");
+        String id = SC.nextLine().trim();
+        Flight f = flightRepo.findById(id);
+        if (f == null) { println("Flight not found.\n"); return; }
+
+        println("Seat Map (X = reserved):");
+        f.printSeatMap();
+        print("Choose Seat (e.g., 1A): ");
+        String seatNo = SC.nextLine().trim().toUpperCase();
+
+        Booking b = bookingService.createBooking(f, seatNo, p);
+        if (b == null) { println("Could not create booking.\n"); return; }
+        println("\nBooking CREATED (pending payment)\n" + b.brief());
+        println("");
+    }
