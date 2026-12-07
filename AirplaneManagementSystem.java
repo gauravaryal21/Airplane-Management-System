@@ -8,7 +8,8 @@ public class FlightBookingSystem {
     private static final Scanner SC = new Scanner(System.in);
     private static final FlightRepository flightRepo = new FlightRepository();
     private static final BookingService bookingService = new BookingService();
-    private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm");
+    private static final DateTimeFormatter DT_FULL = DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm", Locale.US);
+    private static final DateTimeFormatter DT_SHORT = DateTimeFormatter.ofPattern("dd-MMM HH:mm", Locale.US);
 
     public static void main(String[] args) {
         flightRepo.seed();
@@ -33,7 +34,8 @@ public class FlightBookingSystem {
             }
         }
     }
-private static void listFlights() {
+
+    private static void listFlights() {
         println("\n-- Flights --");
         for (Flight f : flightRepo.findAll()) {
             println(f.summary());
@@ -51,11 +53,16 @@ private static void listFlights() {
         f.printSeatMap();
         println("");
     }
- private static void createBooking() {
+
+    private static void createBooking() {
         print("Passenger Name: ");
         String name = SC.nextLine().trim();
         print("Passenger Email: ");
         String email = SC.nextLine().trim();
+        if (name.isEmpty() || email.isEmpty()) {
+            println("Name and email are required.\n");
+            return;
+        }
         Passenger p = new Passenger(name, email);
 
         print("Flight ID: ");
@@ -66,28 +73,54 @@ private static void listFlights() {
         println("Seat Map (X = reserved):");
         f.printSeatMap();
         print("Choose Seat (e.g., 1A): ");
-        String seatNo = SC.nextLine().trim().toUpperCase();
+        String seatNo = SC.nextLine().trim().toUpperCase(Locale.US);
 
         Booking b = bookingService.createBooking(f, seatNo, p);
         if (b == null) { println("Could not create booking.\n"); return; }
         println("\nBooking CREATED (pending payment)\n" + b.brief());
         println("");
     }
+
     private static void payForBooking() {
         print("Enter Booking ID: ");
-        String id = SC.nextLine().trim();
+        String id = SC.nextLine().trim().toUpperCase(Locale.US);
         Booking b = bookingService.findById(id);
         if (b == null) { println("Booking not found.\n"); return; }
+        if (b.status == BookingStatus.CANCELLED) { println("Booking is already cancelled.\n"); return; }
+        if (b.status == BookingStatus.CONFIRMED) { println("Booking is already confirmed.\n"); return; }
 
         println("\n-- Payment Methods --\n1) Card\n2) UPI\n3) Wallet");
         print("Choose method: ");
         String m = SC.nextLine().trim();
+
+        PaymentProcessor processor;
         switch (m) {
-            case "1": println("Payment method: Card"); break;
-            case "2": println("Payment method: UPI"); break;
-            case "3": println("Payment method: Wallet"); break;
-            default: println("Invalid."); return;
+            case "1":
+                print("Enter 4-digit card number: ");
+                String cardNumber = SC.nextLine().trim();
+                if (!cardNumber.matches("\\d{4}")) {
+                    println("Invalid 4-digit card number.\n");
+                    return;
+                }
+                processor = new CardPaymentProcessor();
+                break;
+            case "2":
+                print("Enter UPI ID: ");
+                String upiId = SC.nextLine().trim();
+                if (upiId.isEmpty()) {
+                    println("UPI ID cannot be empty.\n");
+                    return;
+                }
+                processor = new UpiPaymentProcessor();
+                break;
+            case "3":
+                processor = new WalletPaymentProcessor();
+                break;
+            default:
+                println("Invalid.\n");
+                return;
         }
+
         BigDecimal price = b.price;
         BigDecimal amount = null;
         while (true) {
@@ -111,60 +144,65 @@ private static void listFlights() {
             println("Payment accepted. Returning change Rs." + change.toPlainString());
         }
 
-        print("Enter 4-digit card number: ");
-        String cardNumber = SC.nextLine().trim();
-
-        println("Payment in process... Please wait");
+        println("Payment in process via " + processor.name() + "... Please wait");
         try {
-            int waitMs = 3000 + new java.util.Random().nextInt(2001);
+            int waitMs = 3000 + new Random().nextInt(2001);
             Thread.sleep(waitMs);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
 
-        PaymentResult pr = bookingService.confirmManual(b.getId());
-        println("Payment successful!");
+        PaymentResult pr = bookingService.processPayment(b.getId(), processor, price);
+        if (pr.status == PaymentStatus.SUCCESS) {
+            println("Payment successful!");
+        } else {
+            println("Payment failed. Please try again.");
+        }
         println("\nPayment Status: " + pr.status + (pr.txnId != null ? (" | TXN: " + pr.txnId) : ""));
         println(bookingService.findById(id).brief());
         println("");
     }
-private static void viewBookings() {
-    print("Enter passenger email to filter (blank for all): ");
-    String email = SC.nextLine().trim();
-    List<Booking> list = bookingService.findAllActive();
-    if (!email.isEmpty()) {
-        list.removeIf(b -> !b.getPassenger().email.equalsIgnoreCase(email));
-    }
-    if (list.isEmpty()) { 
-        println("No bookings.\n"); 
-        return; 
-    }
-    println("\n-- Bookings --");
-    for (Booking b : list) println(b.brief());
-    println("");
-}
 
-private static void cancelBooking() {
-    if (bookingService.findAllActive().isEmpty()) {
-        println("No bookings to cancel.\n");
-        return;
+    private static void viewBookings() {
+        print("Enter passenger email to filter (blank for all): ");
+        String email = SC.nextLine().trim();
+        List<Booking> list = bookingService.findAllActive();
+        if (!email.isEmpty()) {
+            list.removeIf(b -> !b.getPassenger().email.equalsIgnoreCase(email));
+        }
+        if (list.isEmpty()) {
+            println("No bookings.\n");
+            return;
+        }
+        println("\n-- Bookings --");
+        for (Booking b : list) println(b.brief());
+        println("");
     }
 
-    print("Enter Booking ID: ");
-    String id = SC.nextLine().trim();
-    BigDecimal refund = bookingService.cancel(id);
-    if (refund != null) {
-        println("Booking cancelled. Refund Amount: Rs." + refund.toPlainString());
-    } else {
-        println("Unable to cancel.");
-    }
-    println("");
-}
+    private static void cancelBooking() {
+        if (bookingService.findAllActive().isEmpty()) {
+            println("No bookings to cancel.\n");
+            return;
+        }
 
+        print("Enter Booking ID: ");
+        String id = SC.nextLine().trim().toUpperCase(Locale.US);
+        BigDecimal refund = bookingService.cancel(id);
+        if (refund != null) {
+            println("Booking cancelled. Refund Amount: Rs." + refund.toPlainString());
+        } else {
+            println("Unable to cancel (not found, already cancelled, or within 24 hours of departure).");
+        }
+        println("");
+    }
+
+    static String formatFull(LocalDateTime dt) { return dt.format(DT_FULL); }
+    static String formatShort(LocalDateTime dt) { return dt.format(DT_SHORT); }
 
     private static void println(String s) { System.out.println(s); }
     private static void print(String s) { System.out.print(s); }
 }
+
 class FlightRepository {
     private final Map<String, Flight> flights = new LinkedHashMap<>();
 
@@ -176,8 +214,12 @@ class FlightRepository {
     }
 
     public List<Flight> findAll() { return new ArrayList<>(flights.values()); }
-    public Flight findById(String id) { return flights.get(id); }
+    public Flight findById(String id) {
+        if (id == null) return null;
+        return flights.get(id.trim().toUpperCase(Locale.US));
+    }
 }
+
 class Flight {
     final String id, airline, origin, destination;
     final LocalDateTime departure;
@@ -227,19 +269,22 @@ class Flight {
     }
 
     String summary() {
-        return String.format(Locale.US, "%s | %-8s | %s -> %s | %s | From Rs.%s | Avail seats: %d", id, airline, origin, destination,
-                departure.format(DateTimeFormatter.ofPattern("dd-MMM HH:mm")), baseFare.toPlainString(), availableSeats().size());
+        return String.format(Locale.US, "%s | %-8s | %s -> %s | %s | From Rs.%s | Avail seats: %d",
+                id, airline, origin, destination, FlightBookingSystem.formatShort(departure),
+                baseFare.toPlainString(), availableSeats().size());
     }
 
     String detailed() {
-        return String.format("Flight %s (%s) %s -> %s\nDeparts: %s\nBase Fare: Rs.%s\nBusiness multiplier 1.8x, Economy 1.0x", id, airline, origin, destination,
-                departure.format(DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm")), baseFare.toPlainString());
+        return String.format(Locale.US,
+                "Flight %s (%s) %s -> %s\nDeparts: %s\nBase Fare: Rs.%s\nBusiness multiplier 1.8x, Economy 1.0x",
+                id, airline, origin, destination, FlightBookingSystem.formatFull(departure),
+                baseFare.toPlainString());
     }
 
     void printSeatMap() {
         for (int r = 1; r <= 6; r++) {
             StringBuilder row = new StringBuilder();
-            row.append(String.format("%2d ", r));
+            row.append(String.format(Locale.US, "%2d ", r));
             for (char c = 'A'; c <= 'D'; c++) {
                 String sn = r + String.valueOf(c);
                 Seat s = seats.get(sn);
@@ -271,7 +316,7 @@ enum BookingStatus { PENDING_PAYMENT, CONFIRMED, CANCELLED }
 enum PaymentStatus { SUCCESS, FAILED }
 
 class Booking {
-    final String id = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+    final String id = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.US);
     final Flight flight; final Passenger passenger; final String seatNo;
     final BigDecimal price;
     BookingStatus status = BookingStatus.PENDING_PAYMENT;
@@ -286,10 +331,10 @@ class Booking {
 
     String brief() {
         return String.format(Locale.US,
-            "Booking %s | %s %s->%s %s | Seat %s | Price Rs.%s | %s",
-            id, flight.id, flight.origin, flight.destination,
-            flight.departure.format(DateTimeFormatter.ofPattern("dd-MMM HH:mm")),
-            seatNo, price.toPlainString(), status);
+                "Booking %s | %s %s->%s %s | Seat %s | Price Rs.%s | %s",
+                id, flight.id, flight.origin, flight.destination,
+                FlightBookingSystem.formatShort(flight.departure),
+                seatNo, price.toPlainString(), status);
     }
 }
 
@@ -307,7 +352,7 @@ class CardPaymentProcessor implements PaymentProcessor {
     private final Random rand = new Random();
     public PaymentResult charge(BigDecimal amount, String narrative) {
         boolean ok = rand.nextDouble() > 0.1;
-        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("CARD"+System.currentTimeMillis()) : null);
+        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("CARD" + System.currentTimeMillis()) : null);
     }
     public String name() { return "Card"; }
 }
@@ -316,7 +361,7 @@ class UpiPaymentProcessor implements PaymentProcessor {
     private final Random rand = new Random();
     public PaymentResult charge(BigDecimal amount, String narrative) {
         boolean ok = rand.nextDouble() > 0.08;
-        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("UPI"+System.currentTimeMillis()) : null);
+        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("UPI" + System.currentTimeMillis()) : null);
     }
     public String name() { return "UPI"; }
 }
@@ -324,8 +369,8 @@ class UpiPaymentProcessor implements PaymentProcessor {
 class WalletPaymentProcessor implements PaymentProcessor {
     private final Random rand = new Random();
     public PaymentResult charge(BigDecimal amount, String narrative) {
-        boolean ok = rand.nextDouble() > 0.2; // 80% success
-        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("WAL"+System.currentTimeMillis()) : null);
+        boolean ok = rand.nextDouble() > 0.2;
+        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("WAL" + System.currentTimeMillis()) : null);
     }
     public String name() { return "Wallet"; }
 }
@@ -352,36 +397,40 @@ class BookingService {
         return b;
     }
 
-    public PaymentResult confirmManual(String bookingId) {
-        Booking b = store.get(bookingId);
-        if (b == null || b.status == BookingStatus.CANCELLED) {
+    public PaymentResult processPayment(String bookingId, PaymentProcessor processor, BigDecimal amount) {
+        Booking b = store.get(bookingId.toUpperCase(Locale.US));
+        if (b == null || b.status == BookingStatus.CANCELLED || b.status == BookingStatus.CONFIRMED) {
             return new PaymentResult(PaymentStatus.FAILED, null);
         }
-        b.status = BookingStatus.CONFIRMED;
-        b.lastPaymentStatus = PaymentStatus.SUCCESS;
-        b.lastTxnId = "USER" + System.currentTimeMillis();
-        return new PaymentResult(PaymentStatus.SUCCESS, b.lastTxnId);
+        PaymentResult result = processor.charge(amount, "Booking " + b.getId());
+        if (result.status == PaymentStatus.SUCCESS) {
+            b.status = BookingStatus.CONFIRMED;
+        }
+        b.lastPaymentStatus = result.status;
+        b.lastTxnId = result.txnId;
+        return result;
     }
 
     public BigDecimal cancel(String bookingId) {
-        Booking b = store.get(bookingId);
+        Booking b = store.get(bookingId.toUpperCase(Locale.US));
         if (b == null) return null;
         if (b.status == BookingStatus.CANCELLED) return null;
 
-        boolean refundable = b.status != BookingStatus.CONFIRMED 
-                             || b.flight.departure.isAfter(LocalDateTime.now().plusHours(24));
+        boolean refundable = b.status != BookingStatus.CONFIRMED
+                || b.flight.departure.isAfter(LocalDateTime.now().plusHours(24));
         if (!refundable) return null;
 
         b.status = BookingStatus.CANCELLED;
         b.flight.release(b.seatNo);
 
-        store.remove(b.getId());
-
         return b.price.multiply(new BigDecimal("0.40"))
-                      .setScale(0, RoundingMode.HALF_UP);
+                .setScale(0, RoundingMode.HALF_UP);
     }
 
-    public Booking findById(String id) { return store.get(id); }
+    public Booking findById(String id) {
+        if (id == null) return null;
+        return store.get(id.trim().toUpperCase(Locale.US));
+    }
 
     public List<Booking> findAllActive() {
         List<Booking> list = new ArrayList<>();
