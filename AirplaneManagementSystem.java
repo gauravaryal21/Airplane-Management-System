@@ -178,3 +178,76 @@ class FlightRepository {
     public List<Flight> findAll() { return new ArrayList<>(flights.values()); }
     public Flight findById(String id) { return flights.get(id); }
 }
+class Flight {
+    final String id, airline, origin, destination;
+    final LocalDateTime departure;
+    final BigDecimal baseFare;
+    final Map<String, Seat> seats;
+
+    Flight(String id, String airline, String origin, String destination, LocalDateTime departure, BigDecimal baseFare, Map<String, Seat> seats) {
+        this.id = id; this.airline = airline; this.origin = origin; this.destination = destination;
+        this.departure = departure; this.baseFare = baseFare; this.seats = seats;
+    }
+
+    static Flight sample(String id, String airline, String from, String to, LocalDateTime time, BigDecimal baseFare) {
+        Map<String, Seat> map = new LinkedHashMap<>();
+        for (int r = 1; r <= 6; r++) {
+            for (char c = 'A'; c <= 'D'; c++) {
+                String seatNo = r + String.valueOf(c);
+                SeatClass sc = (r <= 2) ? SeatClass.BUSINESS : SeatClass.ECONOMY;
+                BigDecimal mult = (sc == SeatClass.BUSINESS) ? new BigDecimal("1.8") : BigDecimal.ONE;
+                map.put(seatNo, new Seat(seatNo, sc, mult));
+            }
+        }
+        return new Flight(id, airline, from, to, time, baseFare, map);
+    }
+
+    synchronized boolean reserve(String seatNo) {
+        Seat s = seats.get(seatNo);
+        if (s == null || s.reserved) return false;
+        s.reserved = true;
+        return true;
+    }
+
+    synchronized void release(String seatNo) {
+        Seat s = seats.get(seatNo);
+        if (s != null) s.reserved = false;
+    }
+
+    List<Seat> availableSeats() {
+        List<Seat> list = new ArrayList<>(seats.values());
+        list.removeIf(s -> s.reserved);
+        return list;
+    }
+
+    BigDecimal priceFor(String seatNo) {
+        Seat s = seats.get(seatNo);
+        if (s == null) return null;
+        return baseFare.multiply(s.priceMultiplier).setScale(0, RoundingMode.HALF_UP);
+    }
+
+    String summary() {
+        return String.format(Locale.US, "%s | %-8s | %s -> %s | %s | From Rs.%s | Avail seats: %d", id, airline, origin, destination,
+                departure.format(DateTimeFormatter.ofPattern("dd-MMM HH:mm")), baseFare.toPlainString(), availableSeats().size());
+    }
+
+    String detailed() {
+        return String.format("Flight %s (%s) %s -> %s\nDeparts: %s\nBase Fare: Rs.%s\nBusiness multiplier 1.8x, Economy 1.0x", id, airline, origin, destination,
+                departure.format(DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm")), baseFare.toPlainString());
+    }
+
+    void printSeatMap() {
+        for (int r = 1; r <= 6; r++) {
+            StringBuilder row = new StringBuilder();
+            row.append(String.format("%2d ", r));
+            for (char c = 'A'; c <= 'D'; c++) {
+                String sn = r + String.valueOf(c);
+                Seat s = seats.get(sn);
+                row.append(s.reserved ? " X " : (" " + c + " "));
+                if (c == 'B') row.append("  ");
+            }
+            System.out.println(row);
+        }
+        System.out.println("    A B   C D\n");
+    }
+}
