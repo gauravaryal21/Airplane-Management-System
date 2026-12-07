@@ -73,3 +73,18 @@ private static void listFlights() {
         println("\nBooking CREATED (pending payment)\n" + b.brief());
         println("");
     }
+    private static void payForBooking() {
+        print("Enter Booking ID: ");
+        String id = SC.nextLine().trim();
+        Booking b = bookingService.findById(id);
+        if (b == null) { println("Booking not found.\n"); return; }
+
+        println("\n-- Payment Methods --\n1) Card\n2) UPI\n3) Wallet");
+        print("Choose method: ");
+        String m = SC.nextLine().trim();
+        switch (m) {
+            case "1": println("Payment method: Card"); break;
+            case "2": println("Payment method: UPI"); break;
+            case "3": println("Payment method: Wallet"); break;
+            default: println("Invalid."); return;
+        }
