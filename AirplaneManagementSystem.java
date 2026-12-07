@@ -128,3 +128,40 @@ private static void listFlights() {
         println(bookingService.findById(id).brief());
         println("");
     }
+private static void viewBookings() {
+    print("Enter passenger email to filter (blank for all): ");
+    String email = SC.nextLine().trim();
+    List<Booking> list = bookingService.findAllActive();
+    if (!email.isEmpty()) {
+        list.removeIf(b -> !b.getPassenger().email.equalsIgnoreCase(email));
+    }
+    if (list.isEmpty()) { 
+        println("No bookings.\n"); 
+        return; 
+    }
+    println("\n-- Bookings --");
+    for (Booking b : list) println(b.brief());
+    println("");
+}
+
+private static void cancelBooking() {
+    if (bookingService.findAllActive().isEmpty()) {
+        println("No bookings to cancel.\n");
+        return;
+    }
+
+    print("Enter Booking ID: ");
+    String id = SC.nextLine().trim();
+    BigDecimal refund = bookingService.cancel(id);
+    if (refund != null) {
+        println("Booking cancelled. Refund Amount: Rs." + refund.toPlainString());
+    } else {
+        println("Unable to cancel.");
+    }
+    println("");
+}
+
+
+    private static void println(String s) { System.out.println(s); }
+    private static void print(String s) { System.out.print(s); }
+}
