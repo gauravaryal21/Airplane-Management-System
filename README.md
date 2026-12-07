@@ -4,8 +4,8 @@ A command-line flight reservation and ticketing system built in core Java . It s
 #How to compile:
 
 Step 1:
-javac -Xlint:deprecation AirlineManagementSystem.java
+javac -Xlint:deprecation AirplaneManagementSystem.java
 
 Step 2:
-java AirlineManagementSystem
+java AirplaneManagementSystem.java
 
