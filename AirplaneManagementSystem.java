@@ -330,3 +330,66 @@ class WalletPaymentProcessor implements PaymentProcessor {
     public String name() { return "Wallet"; }
 }
 
+class BookingService {
+    private final Map<String, Booking> store = new LinkedHashMap<>();
+
+    public Booking createBooking(Flight flight, String seatNo, Passenger p) {
+        if (flight == null || seatNo == null) return null;
+        synchronized (flight) {
+            if (!flight.reserve(seatNo)) {
+                System.out.println("Seat unavailable. Choose another.");
+                return null;
+            }
+        }
+        BigDecimal price = flight.priceFor(seatNo);
+        if (price == null) {
+            flight.release(seatNo);
+            System.out.println("Seat does not exist.");
+            return null;
+        }
+        Booking b = new Booking(flight, p, seatNo, price);
+        store.put(b.getId(), b);
+        return b;
+    }
+
+    public PaymentResult confirmManual(String bookingId) {
+        Booking b = store.get(bookingId);
+        if (b == null || b.status == BookingStatus.CANCELLED) {
+            return new PaymentResult(PaymentStatus.FAILED, null);
+        }
+        b.status = BookingStatus.CONFIRMED;
+        b.lastPaymentStatus = PaymentStatus.SUCCESS;
+        b.lastTxnId = "USER" + System.currentTimeMillis();
+        return new PaymentResult(PaymentStatus.SUCCESS, b.lastTxnId);
+    }
+
+    public BigDecimal cancel(String bookingId) {
+        Booking b = store.get(bookingId);
+        if (b == null) return null;
+        if (b.status == BookingStatus.CANCELLED) return null;
+
+        boolean refundable = b.status != BookingStatus.CONFIRMED 
+                             || b.flight.departure.isAfter(LocalDateTime.now().plusHours(24));
+        if (!refundable) return null;
+
+        b.status = BookingStatus.CANCELLED;
+        b.flight.release(b.seatNo);
+
+        store.remove(b.getId());
+
+        return b.price.multiply(new BigDecimal("0.40"))
+                      .setScale(0, RoundingMode.HALF_UP);
+    }
+
+    public Booking findById(String id) { return store.get(id); }
+
+    public List<Booking> findAllActive() {
+        List<Booking> list = new ArrayList<>();
+        for (Booking b : store.values()) {
+            if (b.status != BookingStatus.CANCELLED) list.add(b);
+        }
+        return list;
+    }
+
+    public List<Booking> findAll() { return new ArrayList<>(store.values()); }
+}
