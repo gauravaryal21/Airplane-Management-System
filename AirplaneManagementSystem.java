@@ -33,3 +33,21 @@ public class FlightBookingSystem {
             }
         }
     }
+private static void listFlights() {
+        println("\n-- Flights --");
+        for (Flight f : flightRepo.findAll()) {
+            println(f.summary());
+        }
+        println("");
+    }
+
+    private static void viewFlight() {
+        print("Enter Flight ID: ");
+        String id = SC.nextLine().trim();
+        Flight f = flightRepo.findById(id);
+        if (f == null) { println("Not found.\n"); return; }
+        println("\n" + f.detailed());
+        println("Seat Map (X = reserved):");
+        f.printSeatMap();
+        println("");
+    }
