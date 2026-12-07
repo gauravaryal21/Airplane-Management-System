@@ -251,3 +251,82 @@ class Flight {
         System.out.println("    A B   C D\n");
     }
 }
+
+enum SeatClass { ECONOMY, BUSINESS }
+
+class Seat {
+    final String seatNo; final SeatClass seatClass; final BigDecimal priceMultiplier; boolean reserved;
+    Seat(String seatNo, SeatClass seatClass, BigDecimal priceMultiplier) {
+        this.seatNo = seatNo; this.seatClass = seatClass; this.priceMultiplier = priceMultiplier; this.reserved = false;
+    }
+}
+
+class Passenger {
+    final String name; final String email;
+    Passenger(String name, String email) { this.name = name; this.email = email; }
+}
+
+enum BookingStatus { PENDING_PAYMENT, CONFIRMED, CANCELLED }
+
+enum PaymentStatus { SUCCESS, FAILED }
+
+class Booking {
+    final String id = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+    final Flight flight; final Passenger passenger; final String seatNo;
+    final BigDecimal price;
+    BookingStatus status = BookingStatus.PENDING_PAYMENT;
+    PaymentStatus lastPaymentStatus = null; String lastTxnId = null;
+
+    Booking(Flight flight, Passenger passenger, String seatNo, BigDecimal price) {
+        this.flight = flight; this.passenger = passenger; this.seatNo = seatNo; this.price = price;
+    }
+
+    String getId() { return id; }
+    Passenger getPassenger() { return passenger; }
+
+    String brief() {
+        return String.format(Locale.US,
+            "Booking %s | %s %s->%s %s | Seat %s | Price Rs.%s | %s",
+            id, flight.id, flight.origin, flight.destination,
+            flight.departure.format(DateTimeFormatter.ofPattern("dd-MMM HH:mm")),
+            seatNo, price.toPlainString(), status);
+    }
+}
+
+interface PaymentProcessor {
+    PaymentResult charge(BigDecimal amount, String narrative);
+    String name();
+}
+
+class PaymentResult {
+    final PaymentStatus status; final String txnId;
+    PaymentResult(PaymentStatus s, String id) { this.status = s; this.txnId = id; }
+}
+
+class CardPaymentProcessor implements PaymentProcessor {
+    private final Random rand = new Random();
+    public PaymentResult charge(BigDecimal amount, String narrative) {
+        boolean ok = rand.nextDouble() > 0.1;
+        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("CARD"+System.currentTimeMillis()) : null);
+    }
+    public String name() { return "Card"; }
+}
+
+class UpiPaymentProcessor implements PaymentProcessor {
+    private final Random rand = new Random();
+    public PaymentResult charge(BigDecimal amount, String narrative) {
+        boolean ok = rand.nextDouble() > 0.08;
+        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("UPI"+System.currentTimeMillis()) : null);
+    }
+    public String name() { return "UPI"; }
+}
+
+class WalletPaymentProcessor implements PaymentProcessor {
+    private final Random rand = new Random();
+    public PaymentResult charge(BigDecimal amount, String narrative) {
+        boolean ok = rand.nextDouble() > 0.2; // 80% success
+        return new PaymentResult(ok ? PaymentStatus.SUCCESS : PaymentStatus.FAILED, ok ? ("WAL"+System.currentTimeMillis()) : null);
+    }
+    public String name() { return "Wallet"; }
+}
+
