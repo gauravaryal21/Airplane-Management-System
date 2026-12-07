@@ -88,3 +88,43 @@ private static void listFlights() {
             case "3": println("Payment method: Wallet"); break;
             default: println("Invalid."); return;
         }
+        BigDecimal price = b.price;
+        BigDecimal amount = null;
+        while (true) {
+            print("Enter payment amount (Ticket Price Rs." + price.toPlainString() + "): ");
+            String amtStr = SC.nextLine().trim();
+            try {
+                amount = new BigDecimal(amtStr);
+            } catch (NumberFormatException nfe) {
+                println("Invalid amount. Please enter a number.");
+                continue;
+            }
+            if (amount.compareTo(price) < 0) {
+                println("Entered amount is less than ticket price. Please enter again.");
+            } else {
+                break;
+            }
+        }
+
+        if (amount.compareTo(price) > 0) {
+            BigDecimal change = amount.subtract(price);
+            println("Payment accepted. Returning change Rs." + change.toPlainString());
+        }
+
+        print("Enter 4-digit card number: ");
+        String cardNumber = SC.nextLine().trim();
+
+        println("Payment in process... Please wait");
+        try {
+            int waitMs = 3000 + new java.util.Random().nextInt(2001);
+            Thread.sleep(waitMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
+        PaymentResult pr = bookingService.confirmManual(b.getId());
+        println("Payment successful!");
+        println("\nPayment Status: " + pr.status + (pr.txnId != null ? (" | TXN: " + pr.txnId) : ""));
+        println(bookingService.findById(id).brief());
+        println("");
+    }
