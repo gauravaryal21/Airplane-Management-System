@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-public class FlightBookingSystem {
+public class AirplaneManagementSystem{
     private static final Scanner SC = new Scanner(System.in);
     private static final FlightRepository flightRepo = new FlightRepository();
     private static final BookingService bookingService = new BookingService();
@@ -270,14 +270,14 @@ class Flight {
 
     String summary() {
         return String.format(Locale.US, "%s | %-8s | %s -> %s | %s | From Rs.%s | Avail seats: %d",
-                id, airline, origin, destination, FlightBookingSystem.formatShort(departure),
+                id, airline, origin, destination, AirplaneManagementSystem.formatShort(departure),
                 baseFare.toPlainString(), availableSeats().size());
     }
 
     String detailed() {
         return String.format(Locale.US,
                 "Flight %s (%s) %s -> %s\nDeparts: %s\nBase Fare: Rs.%s\nBusiness multiplier 1.8x, Economy 1.0x",
-                id, airline, origin, destination, FlightBookingSystem.formatFull(departure),
+                id, airline, origin, destination, AirplaneManagementSystem.formatFull(departure),
                 baseFare.toPlainString());
     }
 
@@ -333,7 +333,7 @@ class Booking {
         return String.format(Locale.US,
                 "Booking %s | %s %s->%s %s | Seat %s | Price Rs.%s | %s",
                 id, flight.id, flight.origin, flight.destination,
-                FlightBookingSystem.formatShort(flight.departure),
+                AirplaneManagementSystem.formatShort(flight.departure),
                 seatNo, price.toPlainString(), status);
     }
 }
